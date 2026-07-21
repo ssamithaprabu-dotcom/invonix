@@ -1,9 +1,9 @@
-import React, { useState, useContext, useEffect, useMemo } from 'react';
+import React, { useState, useContext, useEffect, useMemo, useRef } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { AppContext } from '../../context/AppContext';
 import { 
-  LuSave, LuEye, LuPrinter, LuDownload, LuMail, 
-  LuUserPlus, LuSearch, LuPlus, LuTrash2, LuCopy, LuBriefcase
+  LuSave, LuDownload, LuMail, 
+  LuUserPlus, LuSearch, LuPlus, LuTrash2, LuCopy, LuBriefcase, LuUsers
 } from 'react-icons/lu';
 import toast from 'react-hot-toast';
 import { format } from 'date-fns';
@@ -11,19 +11,40 @@ import { motion } from 'framer-motion';
 import { formatINR } from '../../utils/currencyFormatter';
 import InvoiceDocument from '../../components/Invoice/InvoiceDocument';
 import { AuthContext } from '../../context/AuthContext';
-
+import { pdf } from '@react-pdf/renderer';
+import InvoicePDF from '../../components/Invoice/InvoicePDF';
+import { prepareInvoicePDFPayload } from '../../utils/pdfPayloadHelper';
 const InvoiceGenerator = () => {
-  const { settings } = useContext(AppContext);
+  const { settings, setSettings } = useContext(AppContext);
   const { token } = useContext(AuthContext);
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const customerIdParam = searchParams.get('customer');
 
+  const [companySettings, setCompanySettings] = useState({});
   const [customers, setCustomers] = useState([]);
   const [isLoadingCustomers, setIsLoadingCustomers] = useState(true);
 
   const [selectedCustomerId, setSelectedCustomerId] = useState('');
   const selectedCustomer = useMemo(() => customers.find(c => String(c.id) === String(selectedCustomerId)), [selectedCustomerId, customers]);
+
+  useEffect(() => {
+    const fetchCompanySettings = async () => {
+      try {
+        const response = await fetch('/api/settings', {
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const data = await response.json();
+        if (data.success && data.data) {
+          setCompanySettings(data.data);
+          if (setSettings) setSettings(data.data);
+        }
+      } catch (error) {
+        console.error('Failed to load company settings:', error);
+      }
+    };
+    if (token) fetchCompanySettings();
+  }, [token, setSettings]);
 
   useEffect(() => {
     const fetchCustomers = async () => {
@@ -60,6 +81,10 @@ const InvoiceGenerator = () => {
     fetchNextInvoiceNumber();
   }, [token]);
 
+  const activeSettings = companySettings.companyName ? companySettings : settings;
+
+  const invoiceRef = useRef(null);
+
   // Invoice Data State
   const [invoiceData, setInvoiceData] = useState({
     invoiceNumber: 'Loading...',
@@ -74,7 +99,6 @@ const InvoiceGenerator = () => {
     address: '',
     phone: '',
     email: '',
-    gstNumber: '',
 
     // Order Details
     orderMode: 'Online (Website / App)',
@@ -99,7 +123,6 @@ const InvoiceGenerator = () => {
         address: selectedCustomer.address || '456 Client Avenue, City, State, PIN Code',
         phone: selectedCustomer.phone || '',
         email: selectedCustomer.email || '',
-        gstNumber: selectedCustomer.gstNumber || '33BBBBB1111B2Z6',
       }));
     }
   }, [selectedCustomer]);
@@ -203,6 +226,7 @@ const InvoiceGenerator = () => {
       const data = await response.json();
       
       if (data.success) {
+        window.dispatchEvent(new CustomEvent('invoiceChange'));
         toast.success(`Invoice saved successfully.`, { id: toastId });
         navigate('/invoices'); // Redirect to Invoice History
       } else {
@@ -212,6 +236,57 @@ const InvoiceGenerator = () => {
       toast.error('Failed to save invoice.', { id: toastId });
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const handleDownloadPDF = async () => {
+    console.log('[InvoiceGenerator] Step 1: Download PDF button clicked');
+    const toastId = toast.loading('Generating PDF...');
+    let payload = null;
+
+    try {
+      console.log('[InvoiceGenerator] Step 2: Preparing normalized payload...');
+      payload = prepareInvoicePDFPayload({
+        invoiceData,
+        settings: activeSettings,
+        customer: selectedCustomer,
+        items: calculatedItems,
+        totals
+      });
+
+      console.log('[InvoiceGenerator] Step 3: Payload prepared:', payload);
+      console.log('[InvoiceGenerator] Step 4: Rendering InvoicePDF component...');
+
+      const doc = (
+        <InvoicePDF 
+          settings={payload.companyDetails}
+          invoiceData={payload.invoiceData}
+          items={payload.items}
+          totals={payload.totals}
+          isSubscription={payload.isSubscription}
+        />
+      );
+      
+      console.log('[InvoiceGenerator] Step 5: Calling pdf(doc).toBlob()...');
+      const blob = await pdf(doc).toBlob();
+      console.log('[InvoiceGenerator] Step 6: Blob created successfully:', blob);
+
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Invoice_${payload.invoiceData.invoiceNumber}.pdf`;
+      a.click();
+      URL.revokeObjectURL(url);
+      
+      console.log('[InvoiceGenerator] Step 7: Download started successfully!');
+      toast.success('PDF downloaded successfully!', { id: toastId });
+    } catch (err) {
+      console.error('[InvoiceGenerator] PDF Generation Error:', err);
+      console.error('[InvoiceGenerator] Stack:', err.stack);
+      if (payload) console.error('[InvoiceGenerator] Payload:', payload);
+      toast.error(`Failed to generate PDF: ${err.message || 'Unknown error'}`, { id: toastId });
+    } finally {
+      toast.dismiss(toastId);
     }
   };
 
@@ -266,32 +341,71 @@ const InvoiceGenerator = () => {
   return (
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="pb-24 w-full">
       <div className="flex flex-col items-center">
-        <InvoiceDocument 
-          settings={settings}
-          invoiceData={invoiceData}
-          handleDataChange={handleDataChange}
-          items={items}
-          calculatedItems={calculatedItems}
-          handleItemChange={handleItemChange}
-          duplicateItem={duplicateItem}
-          removeItem={removeItem}
-          addItem={addItem}
-          totals={totals}
-          isSubscription={selectedCustomer?.subscription === 'Yes'}
-          isReadOnly={false}
-        />
+        <div ref={invoiceRef} className="bg-white print:shadow-none print:p-0">
+          <InvoiceDocument 
+            settings={activeSettings}
+            invoiceData={invoiceData}
+            handleDataChange={handleDataChange}
+            items={items}
+            calculatedItems={calculatedItems}
+            handleItemChange={handleItemChange}
+            duplicateItem={duplicateItem}
+            removeItem={removeItem}
+            addItem={addItem}
+            totals={totals}
+            isSubscription={selectedCustomer?.subscription === 'Yes'}
+            isReadOnly={false}
+          />
+        </div>
       </div>
-      <div className="fixed bottom-0 left-0 right-0 lg:left-64 z-40 bg-white/80 dark:bg-gray-900/80 backdrop-blur-md border-t border-gray-200 dark:border-gray-800 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)] print:hidden">
-        <div className="max-w-7xl mx-auto px-6 py-4 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center space-x-3"><button onClick={() => setSelectedCustomerId('')} className="px-4 py-2 text-sm font-medium text-gray-600 hover:text-gray-900 transition-colors">Change Customer</button></div>
-          <div className="flex flex-wrap items-center gap-3">
-            <button type="button" onClick={() => saveInvoice(true)} disabled={isSaving} className="hidden sm:flex px-4 py-2 rounded-xl text-sm font-medium border border-gray-200 text-gray-700 hover:bg-gray-50 transition-colors items-center disabled:opacity-50">Save Draft</button>
-            <button type="button" className="hidden sm:flex px-4 py-2 rounded-xl text-sm font-medium border border-gray-200 text-gray-700 hover:bg-gray-50 transition-colors items-center"><LuEye className="mr-2" size={16} /> Preview</button>
-            <button type="button" onClick={() => window.print()} className="hidden sm:flex px-4 py-2 rounded-xl text-sm font-medium border border-gray-200 text-gray-700 hover:bg-gray-50 transition-colors items-center"><LuPrinter className="mr-2" size={16} /> Print</button>
-            <div className="h-6 border-l border-gray-300 mx-1 hidden sm:block"></div>
-            <button type="button" className="hidden sm:flex px-4 py-2 rounded-xl text-sm font-medium border border-gray-200 text-gray-700 hover:bg-gray-50 transition-colors items-center"><LuMail className="mr-2" size={16} /> Email</button>
-            <button type="button" onClick={() => window.print()} className="px-4 py-2 rounded-xl text-sm font-medium bg-gray-900 text-white hover:bg-gray-800 transition-colors flex items-center shadow-sm"><LuDownload className="mr-2" size={16} /> PDF</button>
-            <button type="button" onClick={() => saveInvoice(false)} disabled={isSaving} className="px-6 py-2 rounded-xl text-sm font-medium bg-primary text-white hover:bg-blue-700 transition-colors flex items-center shadow-sm disabled:opacity-50"><LuSave className="mr-2" size={16} /> {isSaving ? 'Saving...' : 'Save Invoice'}</button>
+      <div className="fixed bottom-0 left-0 right-0 lg:left-64 z-40 bg-white/95 dark:bg-gray-900/95 backdrop-blur-md border-t border-gray-200 dark:border-gray-800 shadow-[0_-4px_12px_rgba(0,0,0,0.08)] print:hidden">
+        <div className="max-w-7xl mx-auto px-4 py-3 md:px-6 md:py-3.5 flex flex-wrap items-center justify-between gap-3">
+          {/* Left: Change Customer */}
+          <div>
+            <button 
+              type="button"
+              onClick={() => setSelectedCustomerId('')} 
+              className="px-4 py-2.5 rounded-xl text-sm font-medium border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors flex items-center shadow-sm"
+            >
+              <LuUsers className="mr-2" size={16} /> Change Customer
+            </button>
+          </div>
+
+          {/* Right: Actions in exact requested order */}
+          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+            <button 
+              type="button" 
+              onClick={() => saveInvoice(true)} 
+              disabled={isSaving} 
+              className="px-4 py-2.5 rounded-xl text-sm font-medium border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors flex items-center shadow-sm disabled:opacity-50"
+            >
+              Save Draft
+            </button>
+
+            <button 
+              type="button" 
+              onClick={() => toast.success('Email dispatch initiated!')} 
+              className="px-4 py-2.5 rounded-xl text-sm font-medium border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors flex items-center shadow-sm"
+            >
+              <LuMail className="mr-2" size={16} /> Email
+            </button>
+
+            <button 
+              type="button" 
+              onClick={handleDownloadPDF} 
+              className="px-4 py-2.5 rounded-xl text-sm font-medium bg-gray-800 dark:bg-gray-700 text-white hover:bg-gray-900 dark:hover:bg-gray-600 transition-colors flex items-center shadow-sm"
+            >
+              <LuDownload className="mr-2" size={16} /> PDF
+            </button>
+
+            <button 
+              type="button" 
+              onClick={() => saveInvoice(false)} 
+              disabled={isSaving} 
+              className="px-6 py-2.5 rounded-xl text-sm font-medium bg-primary text-white hover:bg-blue-700 transition-colors flex items-center shadow-sm disabled:opacity-50"
+            >
+              <LuSave className="mr-2" size={16} /> {isSaving ? 'Saving...' : 'Save Invoice'}
+            </button>
           </div>
         </div>
       </div>

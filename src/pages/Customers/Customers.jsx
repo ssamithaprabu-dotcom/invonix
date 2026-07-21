@@ -1,6 +1,6 @@
 import React, { useContext, useState, useEffect } from 'react';
 import { AuthContext } from '../../context/AuthContext';
-import { FiPlus, FiSearch, FiMoreVertical, FiEdit2, FiTrash2, FiFileText, FiEye } from 'react-icons/fi';
+import { FiPlus, FiSearch, FiMoreVertical, FiEdit2, FiTrash2, FiFileText, FiEye, FiX } from 'react-icons/fi';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import toast from 'react-hot-toast';
@@ -10,6 +10,7 @@ const Customers = () => {
   const [customers, setCustomers] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [isLoading, setIsLoading] = useState(true);
+  const [previewCustomer, setPreviewCustomer] = useState(null);
 
   useEffect(() => {
     fetchCustomers();
@@ -144,8 +145,8 @@ const Customers = () => {
                     </td>
                     <td className="p-4 text-sm text-right">
                       <div className="flex justify-end space-x-2">
-                        <button className="text-gray-400 hover:text-primary transition-colors" title="View"><FiEye /></button>
-                        <button className="text-gray-400 hover:text-blue-500 transition-colors" title="Edit"><FiEdit2 /></button>
+                        <button onClick={() => setPreviewCustomer(customer)} className="text-gray-400 hover:text-primary transition-colors" title="View"><FiEye /></button>
+                        <Link to={`/customers/edit/${customer.id}`} className="text-gray-400 hover:text-blue-500 transition-colors" title="Edit"><FiEdit2 /></Link>
                         <Link to={`/invoices/new?customer=${customer.id}`} className="text-gray-400 hover:text-green-500 transition-colors" title="Generate Invoice"><FiFileText /></Link>
                         <button onClick={() => handleDelete(customer.id)} className="text-gray-400 hover:text-red-500 transition-colors" title="Delete"><FiTrash2 /></button>
                       </div>
@@ -173,6 +174,65 @@ const Customers = () => {
           </div>
         </div>
       </div>
+
+      {/* Customer Preview Modal */}
+      {previewCustomer && (
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <motion.div 
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            className="relative bg-white dark:bg-gray-900 w-full max-w-3xl rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
+          >
+            {/* Modal Header */}
+            <div className="flex justify-between items-center p-6 border-b border-gray-100 dark:border-gray-800">
+              <div>
+                <h3 className="text-xl font-bold text-gray-900 dark:text-white">Customer Details</h3>
+                <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">{previewCustomer.customerCode || `CUST-${previewCustomer.id}`}</p>
+              </div>
+              <button onClick={() => setPreviewCustomer(null)} className="text-gray-400 hover:text-red-500 p-2 rounded-full hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors">
+                <FiX size={24} />
+              </button>
+            </div>
+            
+            {/* Modal Body */}
+            <div className="overflow-y-auto p-6 space-y-8">
+              
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                <div>
+                  <h4 className="text-sm font-semibold text-gray-900 dark:text-white uppercase tracking-wider mb-4 border-b border-gray-100 dark:border-gray-800 pb-2">Basic Info</h4>
+                  <div className="space-y-4">
+                    <div><span className="block text-xs text-gray-500 dark:text-gray-400">Name</span><span className="text-sm font-medium text-gray-900 dark:text-white">{previewCustomer.name}</span></div>
+                    <div><span className="block text-xs text-gray-500 dark:text-gray-400">Company Name</span><span className="text-sm font-medium text-gray-900 dark:text-white">{previewCustomer.company || '-'}</span></div>
+                    <div><span className="block text-xs text-gray-500 dark:text-gray-400">Email</span><span className="text-sm font-medium text-gray-900 dark:text-white">{previewCustomer.email}</span></div>
+                    <div><span className="block text-xs text-gray-500 dark:text-gray-400">Phone</span><span className="text-sm font-medium text-gray-900 dark:text-white">{previewCustomer.phone}</span></div>
+                    <div><span className="block text-xs text-gray-500 dark:text-gray-400">Alternative Phone</span><span className="text-sm font-medium text-gray-900 dark:text-white">{previewCustomer.alternative_phone || previewCustomer.altPhone || '-'}</span></div>
+                    <div><span className="block text-xs text-gray-500 dark:text-gray-400">GST Number</span><span className="text-sm font-medium text-gray-900 dark:text-white">{previewCustomer.gst_number || previewCustomer.gstNumber || '-'}</span></div>
+                  </div>
+                </div>
+                
+                <div>
+                  <h4 className="text-sm font-semibold text-gray-900 dark:text-white uppercase tracking-wider mb-4 border-b border-gray-100 dark:border-gray-800 pb-2">Classification & Address</h4>
+                  <div className="space-y-4">
+                    <div><span className="block text-xs text-gray-500 dark:text-gray-400">Customer Type</span><span className="text-sm font-medium text-gray-900 dark:text-white">{previewCustomer.customer_type || previewCustomer.customerType || '-'}</span></div>
+                    <div><span className="block text-xs text-gray-500 dark:text-gray-400">Subscription Status</span><span className="text-sm font-medium text-gray-900 dark:text-white">{previewCustomer.subscription || 'No'}</span></div>
+                    <div><span className="block text-xs text-gray-500 dark:text-gray-400">Address</span><span className="text-sm font-medium text-gray-900 dark:text-white">{previewCustomer.address_line || previewCustomer.address || '-'}</span></div>
+                    <div><span className="block text-xs text-gray-500 dark:text-gray-400">City</span><span className="text-sm font-medium text-gray-900 dark:text-white">{previewCustomer.city || '-'}</span></div>
+                    <div><span className="block text-xs text-gray-500 dark:text-gray-400">State</span><span className="text-sm font-medium text-gray-900 dark:text-white">{previewCustomer.state || '-'}</span></div>
+                    <div><span className="block text-xs text-gray-500 dark:text-gray-400">Country & Pincode</span><span className="text-sm font-medium text-gray-900 dark:text-white">{previewCustomer.country || '-'} {previewCustomer.pincode ? `(${previewCustomer.pincode})` : ''}</span></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Modal Footer */}
+            <div className="p-6 border-t border-gray-100 dark:border-gray-800 bg-gray-50 dark:bg-gray-800/50 flex justify-end">
+              <button onClick={() => setPreviewCustomer(null)} className="px-6 py-2 border border-gray-200 dark:border-gray-700 rounded-lg text-gray-700 dark:text-gray-300 hover:bg-white dark:hover:bg-gray-800 font-medium transition-colors">
+                Close
+              </button>
+            </div>
+          </motion.div>
+        </div>
+      )}
     </motion.div>
   );
 };

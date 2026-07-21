@@ -1,49 +1,98 @@
-import React, { useContext, useState } from 'react';
+import React, { useContext, useState, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, Link, useParams } from 'react-router-dom';
 import { AuthContext } from '../../context/AuthContext';
 import toast from 'react-hot-toast';
 import { FiArrowLeft, FiSave, FiX } from 'react-icons/fi';
 import { motion } from 'framer-motion';
 
 const AddCustomer = () => {
+  const { id } = useParams();
+  const isEditMode = Boolean(id);
+  
   const { register, handleSubmit, formState: { errors }, reset } = useForm();
   const { token } = useContext(AuthContext);
   const navigate = useNavigate();
   const [isSaving, setIsSaving] = useState(false);
+  const [isLoading, setIsLoading] = useState(isEditMode);
   const [nextCode, setNextCode] = useState('Loading...');
 
-  React.useEffect(() => {
-    const fetchNextCode = async () => {
-      try {
-        const res = await fetch('/api/customers/next-code', {
-          headers: { 'Authorization': `Bearer ${token}` }
-        });
-        const data = await res.json();
-        if (data.success) {
-          setNextCode(data.data.code);
+  useEffect(() => {
+    if (isEditMode) {
+      const fetchCustomerDetails = async () => {
+        try {
+          const res = await fetch(`/api/customers/${id}`, {
+            headers: { 'Authorization': `Bearer ${token}` }
+          });
+          const data = await res.json();
+          if (data.success) {
+            const cust = data.data;
+            reset({
+              name: cust.customer_name || cust.name,
+              company: cust.company_name || cust.company,
+              email: cust.email,
+              phone: cust.phone,
+              altPhone: cust.alternative_phone || cust.altPhone,
+              customerType: cust.customer_type || cust.customerType,
+              subscription: cust.subscription,
+              address: cust.address_line || cust.address,
+              city: cust.city,
+              state: cust.state,
+              country: cust.country,
+              pincode: cust.pincode
+            });
+            setNextCode(cust.customerCode || `CUST-${cust.id}`);
+          } else {
+            toast.error('Failed to load customer details');
+            navigate('/customers');
+          }
+        } catch (error) {
+          toast.error('Failed to load customer details');
+          navigate('/customers');
+        } finally {
+          setIsLoading(false);
         }
-      } catch (err) {
-        setNextCode('CUST-XXX');
-      }
-    };
-    fetchNextCode();
-  }, [token]);
+      };
+      fetchCustomerDetails();
+    } else {
+      const fetchNextCode = async () => {
+        try {
+          const res = await fetch('/api/customers/next-code', {
+            headers: { 'Authorization': `Bearer ${token}` }
+          });
+          const data = await res.json();
+          if (data.success) {
+            setNextCode(data.data.code);
+          }
+        } catch (err) {
+          setNextCode('CUST-XXX');
+        }
+      };
+      fetchNextCode();
+    }
+  }, [id, token, reset, navigate, isEditMode]);
 
   const onSubmit = async (data) => {
     try {
       setIsSaving(true);
-      const response = await fetch('/api/customers', {
-        method: 'POST',
+      const url = isEditMode ? `/api/customers/${id}` : '/api/customers';
+      const method = isEditMode ? 'PUT' : 'POST';
+      
+      const payload = { ...data };
+      delete payload.gstNumber;
+      delete payload.gst_number;
+
+      const response = await fetch(url, {
+        method: method,
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`
         },
-        body: JSON.stringify(data)
+        body: JSON.stringify(payload)
       });
       const result = await response.json();
       if (result.success) {
-        toast.success('Customer added successfully!');
+        toast.success(isEditMode ? 'Customer updated successfully!' : 'Customer added successfully!');
         navigate('/customers');
       } else {
         toast.error(result.message || 'Failed to add customer');
@@ -80,13 +129,22 @@ const AddCustomer = () => {
           <FiArrowLeft size={20} />
         </Link>
         <div>
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Add New Customer</h1>
-          <p className="text-gray-500 dark:text-gray-400 mt-1">Enter the details of your new client.</p>
+          <h1 className="text-2xl font-bold text-gray-900 dark:text-white">
+            {isEditMode ? 'Edit Customer' : 'Add New Customer'}
+          </h1>
+          <p className="text-gray-500 dark:text-gray-400 mt-1">
+            {isEditMode ? 'Update the details of your client.' : 'Enter the details of your new client.'}
+          </p>
         </div>
       </div>
 
       <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-800 p-6 sm:p-8">
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-8">
+        {isLoading ? (
+          <div className="flex justify-center p-12">
+            <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-primary"></div>
+          </div>
+        ) : (
+          <form onSubmit={handleSubmit(onSubmit)} className="space-y-8">
           
           {/* Basic Info */}
           <div>
@@ -106,7 +164,6 @@ const AddCustomer = () => {
               <InputField label="Email Address" name="email" type="email" required />
               <InputField label="Phone Number" name="phone" required />
               <InputField label="Alternative Phone" name="altPhone" />
-              <InputField label="GST Number" name="gstNumber" />
             </div>
           </div>
 
@@ -178,10 +235,11 @@ const AddCustomer = () => {
               disabled={isSaving}
               className="px-6 py-2 bg-primary text-white rounded-lg hover:bg-blue-800 font-medium flex items-center transition-colors disabled:opacity-50"
             >
-              <FiSave className="mr-2" /> {isSaving ? 'Saving...' : 'Save Customer'}
+              <FiSave className="mr-2" /> {isSaving ? 'Saving...' : isEditMode ? 'Update Customer' : 'Save Customer'}
             </button>
           </div>
         </form>
+        )}
       </div>
     </motion.div>
   );

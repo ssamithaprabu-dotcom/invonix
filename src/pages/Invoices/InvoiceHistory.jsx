@@ -1,17 +1,114 @@
-import React, { useContext, useState, useEffect } from 'react';
+import React, { useContext, useState, useEffect, useRef } from 'react';
 import { AuthContext } from '../../context/AuthContext';
-import { FiSearch, FiEye, FiPrinter, FiDownload, FiTrash2 } from 'react-icons/fi';
+import { FiSearch, FiEye, FiDownload, FiTrash2 } from 'react-icons/fi';
 import { Link } from 'react-router-dom';
 import { format } from 'date-fns';
 import { motion } from 'framer-motion';
 import { formatINR } from '../../utils/currencyFormatter';
 import toast from 'react-hot-toast';
+import { pdf } from '@react-pdf/renderer';
+import InvoicePDF from '../../components/Invoice/InvoicePDF';
+import { prepareInvoicePDFPayload } from '../../utils/pdfPayloadHelper';
 
 const InvoiceHistory = () => {
   const { token } = useContext(AuthContext);
   const [invoices, setInvoices] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [isLoading, setIsLoading] = useState(true);
+
+  const getPreviewInvoiceData = (invoice) => {
+    if (!invoice) return {};
+    return invoice.invoiceData || {
+      invoiceNumber: invoice.invoiceNumber || invoice.id,
+      invoiceDate: invoice.invoiceDate || invoice.date,
+      purchaseDate: invoice.purchaseDate || invoice.date,
+      dueDate: invoice.dueDate || invoice.date,
+      companyName: invoice.companyName || invoice.customerDetails?.companyName || '',
+      customerName: invoice.customerName || invoice.customerDetails?.customerName || invoice.customerDetails?.name || '',
+      contactPerson: invoice.customerDetails?.contactPerson || invoice.customerDetails?.customerName || invoice.customerDetails?.name || '',
+      address: invoice.customerDetails?.address || invoice.customerAddress || '',
+      phone: invoice.customerDetails?.phone || invoice.phone || '',
+      email: invoice.customerDetails?.email || invoice.email || '',
+      gstNumber: invoice.customerDetails?.gstNumber || invoice.gstNumber || '',
+      orderMode: invoice.orderMode || invoice.modeOfOrder || 'N/A',
+      paymentMode: invoice.paymentMode || invoice.modeOfPayment || 'N/A',
+      note: invoice.notes || 'Thank you for your business!'
+    };
+  };
+
+  const handleDownloadPDF = async (id) => {
+    console.log('[InvoiceHistory] Step 1: Download button clicked for id:', id);
+    const toastId = toast.loading('Fetching invoice data...');
+    let payload = null;
+
+    try {
+      console.log('[InvoiceHistory] Step 2: Fetching invoice API...');
+      const response = await fetch(`/api/invoices/${id}`, {
+        headers: {
+          'Authorization': `Bearer ${token}`
+        }
+      });
+      const data = await response.json();
+      console.log('[InvoiceHistory] Step 3: API Response received:', data);
+
+      if (data.success && data.data) {
+        const invoice = data.data;
+        const previewInvoiceData = getPreviewInvoiceData(invoice);
+
+        console.log('[InvoiceHistory] Step 4: Preparing normalized PDF payload...');
+        payload = prepareInvoicePDFPayload({
+          invoiceData: previewInvoiceData,
+          settings: invoice?.companyDetails || {},
+          customer: invoice?.customerDetails || {},
+          items: invoice?.items || [],
+          totals: {
+            subtotal: invoice?.subtotal,
+            discount: invoice?.discount ?? invoice?.totalDiscount,
+            tax: invoice?.tax ?? invoice?.totalTax,
+            grandTotal: invoice?.grandTotal ?? invoice?.amount
+          }
+        });
+
+        console.log('[InvoiceHistory] Step 5: Payload prepared:', payload);
+        console.log('[InvoiceHistory] Step 6: Rendering PDF document...');
+        
+        const doc = (
+          <InvoicePDF 
+            settings={payload.companyDetails}
+            invoiceData={payload.invoiceData}
+            items={payload.items}
+            totals={payload.totals}
+            isSubscription={payload.isSubscription}
+          />
+        );
+        
+        console.log('[InvoiceHistory] Step 7: Creating PDF Blob via pdf().toBlob()...');
+        const blob = await pdf(doc).toBlob();
+        console.log('[InvoiceHistory] Step 8: Blob created successfully:', blob);
+
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `Invoice_${payload.invoiceData.invoiceNumber}.pdf`;
+        a.click();
+        URL.revokeObjectURL(url);
+        
+        console.log('[InvoiceHistory] Step 9: Download started successfully!');
+        toast.success('PDF downloaded successfully!', { id: toastId });
+      } else {
+        toast.error(data.message || 'Failed to fetch invoice for download', { id: toastId });
+      }
+    } catch (error) {
+      console.error('[InvoiceHistory] PDF Generation Error:', error);
+      console.error('[InvoiceHistory] Stack:', error?.stack);
+      if (payload) console.error('[InvoiceHistory] Payload:', payload);
+      toast.error(error?.message ? `Failed to generate PDF: ${error.message}` : 'Failed to generate PDF. Please try again.', { id: toastId });
+    } finally {
+      // Ensure loading toast is ALWAYS dismissed or updated
+      toast.dismiss(toastId);
+    }
+  };
+
 
   useEffect(() => {
     const fetchInvoices = async () => {
@@ -52,6 +149,7 @@ const InvoiceHistory = () => {
         });
         const data = await response.json();
         if (data.success) {
+           window.dispatchEvent(new CustomEvent('invoiceChange'));
            setInvoices(invoices.filter(i => i.id !== id));
            toast.success('Invoice deleted successfully');
         } else {
@@ -134,7 +232,7 @@ const InvoiceHistory = () => {
                     <td className="p-4 text-sm text-right">
                       <div className="flex justify-end space-x-2">
                         <Link to={`/invoices/preview/${invoice.id}`} className="text-gray-400 hover:text-primary transition-colors" title="View"><FiEye /></Link>
-                        <Link to={`/invoices/preview/${invoice.id}?download=true`} className="text-gray-400 hover:text-green-500 transition-colors" title="Download"><FiDownload /></Link>
+                        <button onClick={() => handleDownloadPDF(invoice.id)} className="text-gray-400 hover:text-green-500 transition-colors" title="Download"><FiDownload /></button>
                         <button onClick={() => handleDelete(invoice.id)} className="text-gray-400 hover:text-red-500 transition-colors" title="Delete"><FiTrash2 /></button>
                       </div>
                     </td>

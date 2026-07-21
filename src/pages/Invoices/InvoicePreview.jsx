@@ -2,12 +2,12 @@ import React, { useContext, useEffect, useState, useRef } from 'react';
 import { useParams, Link, useSearchParams } from 'react-router-dom';
 import { AuthContext } from '../../context/AuthContext';
 import { FiArrowLeft, FiPrinter, FiDownload } from 'react-icons/fi';
-import html2pdf from 'html2pdf.js';
-import { format } from 'date-fns';
-import { formatINR } from '../../utils/currencyFormatter';
+import { pdf } from '@react-pdf/renderer';
+import InvoicePDF from '../../components/Invoice/InvoicePDF';
+import { prepareInvoicePDFPayload } from '../../utils/pdfPayloadHelper';
 import { motion } from 'framer-motion';
-import InvoiceDocument from '../../components/Invoice/InvoiceDocument';
 import toast from 'react-hot-toast';
+import InvoiceDocument from '../../components/Invoice/InvoiceDocument';
 
 const InvoicePreview = () => {
   const { id } = useParams();
@@ -16,7 +16,6 @@ const InvoicePreview = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [searchParams] = useSearchParams();
   const shouldDownload = searchParams.get('download') === 'true';
-  const invoiceRef = useRef(null);
 
   useEffect(() => {
     const fetchInvoice = async () => {
@@ -41,6 +40,15 @@ const InvoicePreview = () => {
     if (id && token) fetchInvoice();
   }, [id, token]);
 
+  useEffect(() => {
+    if (invoice && shouldDownload) {
+      const timer = setTimeout(() => {
+        handleDownloadPDF();
+      }, 500);
+      return () => clearTimeout(timer);
+    }
+  }, [invoice, shouldDownload]);
+
   if (isLoading) {
     return (
       <div className="flex justify-center mt-20">
@@ -60,7 +68,7 @@ const InvoicePreview = () => {
     );
   }
 
-  // The backend now returns companyDetails and customerDetails along with the invoice payload.
+  // The backend returns companyDetails and customerDetails along with the invoice payload.
   const previewInvoiceData = invoice.invoiceData || {
     invoiceNumber: invoice.id || invoice.invoiceNumber,
     invoiceDate: invoice.date || invoice.invoiceDate,
@@ -78,44 +86,102 @@ const InvoicePreview = () => {
     note: invoice.notes || 'Thank you for your order!'
   };
 
+  const calculatedItems = (invoice?.items || []).map(item => {
+    const qty = item.quantity || 0;
+    const price = item.unitPrice || 0;
+    const subtotalBeforeTax = qty * price;
+    const discountAmt = item.discount || item.discountAmt || 0;
+    const afterDiscount = subtotalBeforeTax - discountAmt;
+    const taxPct = item.taxPercentage || item.tax || 0;
+    const taxAmt = item.taxAmount || (afterDiscount * taxPct) / 100;
+    const rowTotal = item.rowTotal || item.lineTotal || (afterDiscount + taxAmt);
+    return {
+      ...item,
+      subtotalBeforeTax,
+      discountAmt,
+      taxAmt,
+      rowTotal
+    };
+  });
+
+  const totals = {
+    subtotal: Number(invoice?.subtotal ?? 0),
+    discount: Number(invoice?.discount ?? invoice?.totalDiscount ?? 0),
+    tax: Number(invoice?.tax ?? invoice?.totalTax ?? 0),
+    grandTotal: Number(invoice?.grandTotal ?? invoice?.amount ?? 0)
+  };
+
+  const isSubscription = invoice?.subscriptionStatus === 'Yes' || invoice?.customerDetails?.subscription === 'Yes';
+
+  const companyDetails = invoice?.companyDetails || {
+    companyName: 'Tech Turf',
+    logo: '',
+    address: '',
+    phone: '',
+    email: '',
+    gstNumber: ''
+  };
+
   const handlePrint = () => {
     window.print();
   };
 
-  const handleDownloadPDF = () => {
-    const element = invoiceRef.current;
-    if (!element) return;
-    
-    // Temporarily force light mode for PDF generation
-    const isDark = document.documentElement.classList.contains('dark');
-    if (isDark) document.documentElement.classList.remove('dark');
-
-    const opt = {
-      margin:       0.5,
-      filename:     `Invoice_${invoice.id || invoice.invoiceNumber}.pdf`,
-      image:        { type: 'jpeg', quality: 0.98 },
-      html2canvas:  { scale: 2, useCORS: true },
-      jsPDF:        { unit: 'in', format: 'a4', orientation: 'portrait' }
-    };
+  const handleDownloadPDF = async () => {
+    console.log('[InvoicePreview] Step 1: Download PDF button clicked');
+    const toastId = toast.loading('Generating PDF...');
+    let payload = null;
 
     try {
-      html2pdf().set(opt).from(element).save().then(() => {
-        if (isDark) document.documentElement.classList.add('dark');
+      console.log('[InvoicePreview] Step 2: Preparing normalized payload...');
+      payload = prepareInvoicePDFPayload({
+        invoiceData: previewInvoiceData,
+        settings: companyDetails,
+        customer: invoice?.customerDetails || {},
+        items: calculatedItems,
+        totals
       });
-    } catch(err) {
-      toast.error('Failed to generate PDF. Please try again.');
-      if (isDark) document.documentElement.classList.add('dark');
+
+      console.log('[InvoicePreview] Step 3: Payload prepared:', payload);
+      console.log('[InvoicePreview] Step 4: Rendering InvoicePDF component...');
+
+      const doc = (
+        <InvoicePDF 
+          settings={payload.companyDetails}
+          invoiceData={payload.invoiceData}
+          items={payload.items}
+          totals={payload.totals}
+          isSubscription={payload.isSubscription}
+        />
+      );
+      
+      console.log('[InvoicePreview] Step 5: Calling pdf(doc).toBlob()...');
+      const blob = await pdf(doc).toBlob();
+      console.log('[InvoicePreview] Step 6: Blob created successfully:', blob);
+
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Invoice_${payload.invoiceData.invoiceNumber}.pdf`;
+      a.click();
+      URL.revokeObjectURL(url);
+      
+      console.log('[InvoicePreview] Step 7: Download started successfully!');
+      toast.success('PDF generated successfully!', { id: toastId });
+      
+      if (shouldDownload) {
+        setTimeout(() => {
+          window.history.back();
+        }, 1500);
+      }
+    } catch (err) {
+      console.error('[InvoicePreview] PDF Generation Error:', err);
+      console.error('[InvoicePreview] Stack:', err?.stack);
+      if (payload) console.error('[InvoicePreview] Payload:', payload);
+      toast.error(`Failed to generate PDF: ${err.message || 'Unknown error'}`, { id: toastId });
+    } finally {
+      toast.dismiss(toastId);
     }
   };
-
-  useEffect(() => {
-    if (invoice && shouldDownload && invoiceRef.current) {
-      const timer = setTimeout(() => {
-        handleDownloadPDF();
-      }, 800);
-      return () => clearTimeout(timer);
-    }
-  }, [invoice, shouldDownload]);
 
   return (
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="max-w-5xl mx-auto space-y-6">
@@ -135,15 +201,16 @@ const InvoicePreview = () => {
         </div>
       </div>
 
-      {/* Invoice Container - This part gets printed/exported */}
-      <div className="flex justify-center">
-        <div ref={invoiceRef} className="bg-white shadow-md p-10 print:shadow-none print:p-0">
+      {/* Invoice Container - Matched to InvoiceGenerator layout */}
+      <div className="flex flex-col items-center">
+        <div className="bg-white print:shadow-none print:p-0">
           <InvoiceDocument 
-            settings={invoice.companyDetails || { companyName: 'Tech Turf' }}
+            settings={companyDetails}
             invoiceData={previewInvoiceData}
             items={invoice.items || []}
-            totals={{ grandTotal: invoice.grandTotal, subtotal: invoice.subtotal, discount: invoice.discount, tax: invoice.tax }}
-            isSubscription={invoice.customerDetails?.subscription === 'Yes'}
+            calculatedItems={calculatedItems}
+            totals={totals}
+            isSubscription={isSubscription}
             isReadOnly={true}
           />
         </div>

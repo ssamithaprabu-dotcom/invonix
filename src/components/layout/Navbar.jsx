@@ -47,7 +47,7 @@ const Navbar = ({ toggleSidebar }) => {
             </div>
             <div className="hidden sm:block text-left">
               <p className="text-sm font-medium text-gray-700 dark:text-gray-200 leading-tight">{user?.name || 'User'}</p>
-              <p className="text-xs text-gray-500 dark:text-gray-400 leading-tight">{user?.role || 'Guest'}</p>
+              <p className="text-xs text-gray-500 dark:text-gray-400 leading-tight">{user?.designation || user?.role || 'Guest'}</p>
             </div>
           </div>
           

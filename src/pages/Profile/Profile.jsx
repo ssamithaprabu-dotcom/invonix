@@ -2,6 +2,7 @@ import React, { useContext, useState } from 'react';
 import { AppContext } from '../../context/AppContext';
 import { AuthContext } from '../../context/AuthContext';
 import { motion } from 'framer-motion';
+import toast from 'react-hot-toast';
 import { 
   LuUser, LuMail, LuPhone, LuBriefcase, 
   LuBadge, LuShieldCheck, LuBuilding, LuKey, 
@@ -9,15 +10,27 @@ import {
 } from 'react-icons/lu';
 
 const Profile = () => {
-  const { user } = useContext(AuthContext);
+  const { user, setUser, token } = useContext(AuthContext);
   const [isEditing, setIsEditing] = useState(false);
   const [formData, setFormData] = useState({
     name: user?.name || '',
     email: user?.email || '',
-    mobile: user?.phone || user?.mobile || '',
+    mobile: user?.mobile_number || user?.phone || '',
     department: user?.department || 'Administration',
-    designation: user?.role || user?.designation || 'Administrator',
+    designation: user?.designation || user?.role || 'Administrator',
   });
+
+  React.useEffect(() => {
+    if (user) {
+      setFormData({
+        name: user.name || '',
+        email: user.email || '',
+        mobile: user.mobile_number || user.phone || '',
+        department: user.department || 'Administration',
+        designation: user.designation || user.role || 'Administrator',
+      });
+    }
+  }, [user]);
 
   const [passwordData, setPasswordData] = useState({
     current: '',
@@ -35,9 +48,35 @@ const Profile = () => {
     setPasswordData(prev => ({ ...prev, [name]: value }));
   };
 
-  const handleSaveProfile = () => {
-    // In a real app, update context/backend here
-    setIsEditing(false);
+  const handleSaveProfile = async () => {
+    const toastId = toast.loading('Saving profile...');
+    try {
+      const response = await fetch('/api/profile', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify(formData)
+      });
+      const data = await response.json();
+      if (data.success) {
+        setUser(data.data);
+        
+        // Also update local storage so it persists
+        const storedUser = localStorage.getItem('user');
+        if (storedUser) localStorage.setItem('user', JSON.stringify(data.data));
+        const sessionUser = sessionStorage.getItem('user');
+        if (sessionUser) sessionStorage.setItem('user', JSON.stringify(data.data));
+        
+        toast.success('Profile updated successfully!', { id: toastId });
+        setIsEditing(false);
+      } else {
+        toast.error(data.message || 'Failed to update profile.', { id: toastId });
+      }
+    } catch (error) {
+      toast.error('Failed to update profile.', { id: toastId });
+    }
   };
 
   const handleUpdatePassword = () => {
@@ -68,7 +107,7 @@ const Profile = () => {
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <h2 className="text-2xl font-bold text-gray-900 dark:text-white">{user?.name || 'User'}</h2>
-                  <p className="text-primary font-medium">{user?.role || 'Administrator'}</p>
+                  <p className="text-primary font-medium">{user?.designation || user?.role || 'Administrator'}</p>
                 </div>
                 <div className="mt-3 sm:mt-0">
                   <span className={`inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400`}>
@@ -80,14 +119,7 @@ const Profile = () => {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 pt-4 border-t border-gray-100 dark:border-gray-800">
-            <div className="flex items-start space-x-3">
-              <LuBadge className="text-gray-400 dark:text-gray-500 mt-0.5" size={20} />
-              <div>
-                <p className="text-xs text-gray-500 dark:text-gray-400">Employee ID</p>
-                <p className="font-medium text-gray-900 dark:text-white">{user?.id || 'EMP-001'}</p>
-              </div>
-            </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-4 border-t border-gray-100 dark:border-gray-800">
             <div className="flex items-start space-x-3">
               <LuBuilding className="text-gray-400 dark:text-gray-500 mt-0.5" size={20} />
               <div>
@@ -99,7 +131,7 @@ const Profile = () => {
               <LuBriefcase className="text-gray-400 dark:text-gray-500 mt-0.5" size={20} />
               <div>
                 <p className="text-xs text-gray-500 dark:text-gray-400">Designation</p>
-                <p className="font-medium text-gray-900 dark:text-white">{user?.role || 'Administrator'}</p>
+                <p className="font-medium text-gray-900 dark:text-white">{user?.designation || user?.role || 'Administrator'}</p>
               </div>
             </div>
             <div className="flex items-start space-x-3">
@@ -113,151 +145,92 @@ const Profile = () => {
               <LuPhone className="text-gray-400 dark:text-gray-500 mt-0.5" size={20} />
               <div>
                 <p className="text-xs text-gray-500 dark:text-gray-400">Mobile Number</p>
-                <p className="font-medium text-gray-900 dark:text-white">{user?.phone || user?.mobile || 'N/A'}</p>
-              </div>
-            </div>
-            <div className="flex items-start space-x-3">
-              <LuShieldCheck className="text-gray-400 dark:text-gray-500 mt-0.5" size={20} />
-              <div>
-                <p className="text-xs text-gray-500 dark:text-gray-400">Role</p>
-                <p className="font-medium text-gray-900 dark:text-white">{user?.role || 'Admin'}</p>
+                <p className="font-medium text-gray-900 dark:text-white">{user?.mobile_number || user?.phone || 'N/A'}</p>
               </div>
             </div>
           </div>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Personal Information */}
-        <div className="lg:col-span-2 bg-white dark:bg-gray-900 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-800 p-6">
-          <div className="flex justify-between items-center mb-6">
-            <h2 className="text-lg font-bold text-gray-900 dark:text-white flex items-center">
-              <LuUser className="mr-2 text-primary" size={20} />
-              Personal Information
-            </h2>
-            {!isEditing ? (
-              <button 
-                onClick={() => setIsEditing(true)}
-                className="flex items-center text-sm font-medium text-primary hover:text-primary/80 transition-colors"
-              >
-                <LuPen className="mr-1.5" size={16} /> Edit Profile
-              </button>
-            ) : (
-              <button 
-                onClick={handleSaveProfile}
-                className="flex items-center text-sm font-medium bg-primary text-white px-4 py-2 rounded-lg hover:bg-primary/90 transition-colors"
-              >
-                <LuSave className="mr-1.5" size={16} /> Save Changes
-              </button>
-            )}
-          </div>
-          
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">Full Name</label>
-              <input 
-                type="text" 
-                name="name"
-                value={formData.name} 
-                onChange={handleInputChange}
-                disabled={!isEditing}
-                className="w-full px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all disabled:opacity-60 disabled:bg-gray-50 dark:disabled:bg-gray-900/50"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">Email Address</label>
-              <input 
-                type="email" 
-                name="email"
-                value={formData.email} 
-                onChange={handleInputChange}
-                disabled={!isEditing}
-                className="w-full px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all disabled:opacity-60 disabled:bg-gray-50 dark:disabled:bg-gray-900/50"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">Mobile Number</label>
-              <input 
-                type="text" 
-                name="mobile"
-                value={formData.mobile} 
-                onChange={handleInputChange}
-                disabled={!isEditing}
-                className="w-full px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all disabled:opacity-60 disabled:bg-gray-50 dark:disabled:bg-gray-900/50"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">Department</label>
-              <input 
-                type="text" 
-                name="department"
-                value={formData.department} 
-                onChange={handleInputChange}
-                disabled={!isEditing}
-                className="w-full px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all disabled:opacity-60 disabled:bg-gray-50 dark:disabled:bg-gray-900/50"
-              />
-            </div>
-            <div className="md:col-span-2">
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">Designation</label>
-              <input 
-                type="text" 
-                name="designation"
-                value={formData.designation} 
-                onChange={handleInputChange}
-                disabled={!isEditing}
-                className="w-full px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all disabled:opacity-60 disabled:bg-gray-50 dark:disabled:bg-gray-900/50"
-              />
-            </div>
-          </div>
-        </div>
-
-        {/* Security */}
-        <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-800 p-6">
-          <h2 className="text-lg font-bold text-gray-900 dark:text-white mb-6 flex items-center">
-            <LuKey className="mr-2 text-primary" size={20} />
-            Security
+      {/* Personal Information */}
+      <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-800 p-6">
+        <div className="flex justify-between items-center mb-6">
+          <h2 className="text-lg font-bold text-gray-900 dark:text-white flex items-center">
+            <LuUser className="mr-2 text-primary" size={20} />
+            Personal Information
           </h2>
-          <div className="space-y-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">Current Password</label>
-              <input 
-                type="password" 
-                name="current"
-                value={passwordData.current}
-                onChange={handlePasswordChange}
-                placeholder="••••••••"
-                className="w-full px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">New Password</label>
-              <input 
-                type="password" 
-                name="new"
-                value={passwordData.new}
-                onChange={handlePasswordChange}
-                placeholder="••••••••"
-                className="w-full px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">Confirm Password</label>
-              <input 
-                type="password" 
-                name="confirm"
-                value={passwordData.confirm}
-                onChange={handlePasswordChange}
-                placeholder="••••••••"
-                className="w-full px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all"
-              />
-            </div>
+          {!isEditing ? (
             <button 
-              onClick={handleUpdatePassword}
-              disabled={!passwordData.current || !passwordData.new || !passwordData.confirm}
-              className="w-full mt-2 bg-primary text-white py-2.5 rounded-lg font-medium hover:bg-primary/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              onClick={() => setIsEditing(true)}
+              className="flex items-center text-sm font-medium text-primary hover:text-primary/80 transition-colors"
             >
-              Update Password
+              <LuPen className="mr-1.5" size={16} /> Edit Profile
             </button>
+          ) : (
+            <button 
+              onClick={handleSaveProfile}
+              className="flex items-center text-sm font-medium bg-primary text-white px-4 py-2 rounded-lg hover:bg-primary/90 transition-colors"
+            >
+              <LuSave className="mr-1.5" size={16} /> Save Changes
+            </button>
+          )}
+        </div>
+        
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">Full Name</label>
+            <input 
+              type="text" 
+              name="name"
+              value={formData.name} 
+              onChange={handleInputChange}
+              disabled={!isEditing}
+              className="w-full px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all disabled:opacity-60 disabled:bg-gray-50 dark:disabled:bg-gray-900/50"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">Email Address</label>
+            <input 
+              type="email" 
+              name="email"
+              value={formData.email} 
+              onChange={handleInputChange}
+              disabled={true}
+              className="w-full px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all opacity-60 bg-gray-50 dark:bg-gray-900/50 cursor-not-allowed"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">Mobile Number</label>
+            <input 
+              type="text" 
+              name="mobile"
+              value={formData.mobile} 
+              onChange={handleInputChange}
+              disabled={!isEditing}
+              className="w-full px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all disabled:opacity-60 disabled:bg-gray-50 dark:disabled:bg-gray-900/50"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">Department</label>
+            <input 
+              type="text" 
+              name="department"
+              value={formData.department} 
+              onChange={handleInputChange}
+              disabled={!isEditing}
+              className="w-full px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all disabled:opacity-60 disabled:bg-gray-50 dark:disabled:bg-gray-900/50"
+            />
+          </div>
+          <div className="md:col-span-2">
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">Designation</label>
+            <input 
+              type="text" 
+              name="designation"
+              value={formData.designation} 
+              onChange={handleInputChange}
+              disabled={!isEditing}
+              className="w-full px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all disabled:opacity-60 disabled:bg-gray-50 dark:disabled:bg-gray-900/50"
+            />
           </div>
         </div>
       </div>

@@ -1,5 +1,6 @@
-import React, { useContext, useState } from 'react';
+import React, { useContext, useState, useEffect, useCallback } from 'react';
 import { AppContext } from '../../context/AppContext';
+import { AuthContext } from '../../context/AuthContext';
 import { 
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer
 } from 'recharts';
@@ -14,18 +15,44 @@ import { formatINR } from '../../utils/currencyFormatter';
 
 const Dashboard = () => {
   const { user } = useContext(AppContext);
-  const [revenueFilter, setRevenueFilter] = useState('Monthly');
+  const { token } = useContext(AuthContext);
+  const [revenueFilter, setRevenueFilter] = useState('Weekly Revenue');
+  const [revenueData, setRevenueData] = useState([]);
+  const [isLoadingGraph, setIsLoadingGraph] = useState(false);
 
-  // MOCK DATA
-  const revenueData = [
-    { name: 'Jan', revenue: 4000 },
-    { name: 'Feb', revenue: 3000 },
-    { name: 'Mar', revenue: 5000 },
-    { name: 'Apr', revenue: 2780 },
-    { name: 'May', revenue: 1890 },
-    { name: 'Jun', revenue: 2390 },
-    { name: 'Jul', revenue: 3490 },
-  ];
+  const fetchRevenueData = useCallback(async () => {
+    if (!token) return;
+    try {
+      setIsLoadingGraph(true);
+      const res = await fetch(`/api/dashboard/revenue?period=${encodeURIComponent(revenueFilter)}`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      const result = await res.json();
+      if (result.success && Array.isArray(result.data)) {
+        setRevenueData(result.data);
+      }
+    } catch (err) {
+      console.error('Failed to fetch revenue analytics:', err);
+    } finally {
+      setIsLoadingGraph(false);
+    }
+  }, [revenueFilter, token]);
+
+  useEffect(() => {
+    fetchRevenueData();
+
+    const handleInvoiceChange = () => {
+      fetchRevenueData();
+    };
+
+    window.addEventListener('invoiceChange', handleInvoiceChange);
+    window.addEventListener('focus', handleInvoiceChange);
+
+    return () => {
+      window.removeEventListener('invoiceChange', handleInvoiceChange);
+      window.removeEventListener('focus', handleInvoiceChange);
+    };
+  }, [fetchRevenueData]);
 
   const quickActions = [
     { title: 'Create Invoice', desc: 'New billing', icon: LuFileText, link: '/invoices/new', color: 'text-blue-500', bg: 'bg-blue-500/10' },
@@ -63,7 +90,7 @@ const Dashboard = () => {
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4">
               <h2 className="text-lg font-bold text-gray-900 dark:text-white">Revenue Overview</h2>
               <div className="flex flex-wrap bg-gray-50 dark:bg-gray-800 rounded-lg p-1 text-xs">
-                {['Today', 'Weekly', 'Monthly', 'Yearly', 'Custom Date'].map(f => (
+                {['Weekly Revenue', 'Monthly Revenue', 'Yearly Revenue'].map(f => (
                   <button 
                     key={f} 
                     onClick={() => setRevenueFilter(f)}

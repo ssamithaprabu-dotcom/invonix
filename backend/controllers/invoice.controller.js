@@ -12,11 +12,16 @@ export const getNextNumber = async (req, res) => {
 };
 
 export const getInvoiceById = async (req, res) => {
-  const invoice = await InvoiceService.getById(req.params.id);
-  if (!invoice) {
-    return sendError(res, 404, 'Invoice not found');
+  try {
+    const invoice = await InvoiceService.getById(req.params.id);
+    if (!invoice) {
+      return sendError(res, 404, 'Invoice not found');
+    }
+    sendSuccess(res, 200, 'Invoice retrieved successfully', invoice);
+  } catch (error) {
+    console.error('Error fetching invoice:', error);
+    return sendError(res, 500, 'Error fetching invoice');
   }
-  sendSuccess(res, 200, 'Invoice retrieved successfully', invoice);
 };
 
 export const createInvoice = async (req, res) => {

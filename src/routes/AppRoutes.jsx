@@ -34,6 +34,7 @@ const AppRoutes = () => {
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/customers" element={<Customers />} />
         <Route path="/customers/add" element={<AddCustomer />} />
+        <Route path="/customers/edit/:id" element={<AddCustomer />} />
         <Route path="/invoices/new" element={<InvoiceGenerator />} />
         <Route path="/invoices/preview/:id" element={<InvoicePreview />} />
         <Route path="/invoices" element={<InvoiceHistory />} />

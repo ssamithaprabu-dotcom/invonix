@@ -32,7 +32,7 @@ const InvoiceDocument = ({
   };
 
   return (
-    <div className={`w-full max-w-[900px] bg-white p-12 mx-auto font-serif text-gray-900 print:text-black border border-gray-200 print:border-none print:p-0 ${isReadOnly ? 'shadow-none' : 'shadow-md mb-8'}`}>
+    <div className={`w-full max-w-[900px] bg-white text-gray-900 p-12 mx-auto font-serif print:text-black border border-gray-200 print:border-none print:p-0 ${isReadOnly ? 'shadow-none' : 'shadow-md mb-8'}`}>
       <div className="flex justify-between items-start mb-4">
         <div className="flex items-center space-x-6">
           <div className="h-20 flex items-center justify-start shrink-0 mr-4">
@@ -43,11 +43,10 @@ const InvoiceDocument = ({
             />
           </div>
           <div className="text-sm">
-            <div className="text-2xl font-bold text-[#0A3D91] mb-1">Tech Turf</div>
+            <div className="text-2xl font-bold text-[#0A3D91] mb-1">{settings?.companyName || 'Tech Turf'}</div>
             <div className="whitespace-pre-line leading-snug">{settings?.address}</div>
             <div>Phone: {settings?.phone}</div>
             <div>Email: {settings?.email}</div>
-            {settings?.gstNumber && <div>GSTIN: {settings?.gstNumber}</div>}
           </div>
         </div>
         <div className="text-right">
@@ -75,7 +74,6 @@ const InvoiceDocument = ({
           <div className="flex items-start"><span className="w-16 shrink-0 text-gray-600 print:text-gray-600 pt-1">Address:</span> <textarea readOnly={isReadOnly} value={invoiceData?.address || ''} onChange={e => onChange(handleDataChange, 'address', e.target.value)} className={`${inputClasses} resize-none min-h-[3rem]`} placeholder="Address" /></div>
           <div className="flex items-center"><span className="w-16 shrink-0 text-gray-600 print:text-gray-600">Phone:</span> <input readOnly={isReadOnly} type="text" value={invoiceData?.phone || ''} onChange={e => onChange(handleDataChange, 'phone', e.target.value)} className={inputClasses} placeholder="Phone Number" /></div>
           <div className="flex items-center"><span className="w-16 shrink-0 text-gray-600 print:text-gray-600">Email:</span> <input readOnly={isReadOnly} type="email" value={invoiceData?.email || ''} onChange={e => onChange(handleDataChange, 'email', e.target.value)} className={inputClasses} placeholder="Email" /></div>
-          <div className="flex items-center"><span className="w-16 shrink-0 text-gray-600 print:text-gray-600">GSTIN:</span> <input readOnly={isReadOnly} type="text" value={invoiceData?.gstNumber || ''} onChange={e => onChange(handleDataChange, 'gstNumber', e.target.value)} className={inputClasses} placeholder="GST Number" /></div>
         </div>
         <div className="w-1/2 pl-4 text-sm space-y-2">
           <h3 className="italic font-bold text-[#0A3D91] text-sm mb-3 uppercase">Order Details</h3>
@@ -98,7 +96,7 @@ const InvoiceDocument = ({
             </tr>
           </thead>
           <tbody>
-            {items && items.map((item, index) => (
+            {(Array.isArray(items) ? items : []).map((item, index) => (
               <tr key={item.id || index} className="border-b border-gray-300 print:border-gray-300 group">
                 <td className="py-2 px-2 text-left">{index + 1}</td>
                 <td className="py-2 px-2"><input type="text" readOnly={isReadOnly} value={item.description || ''} onChange={(e) => onChange(handleItemChange, index, 'description', e.target.value)} placeholder="Item description" className={inputClasses}/></td>

@@ -21,6 +21,9 @@ async function initDB() {
         email VARCHAR(100) UNIQUE NOT NULL,
         password_hash VARCHAR(255) NOT NULL,
         phone VARCHAR(20),
+        mobile_number VARCHAR(20),
+        department VARCHAR(100) DEFAULT 'Administration',
+        designation VARCHAR(100) DEFAULT 'Administrator',
         profile_image VARCHAR(255),
         role VARCHAR(50) DEFAULT 'Administrator',
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -54,6 +57,7 @@ async function initDB() {
     await pool.query(`
       CREATE TABLE IF NOT EXISTS customers (
         id INT AUTO_INCREMENT PRIMARY KEY,
+        customer_code VARCHAR(50) UNIQUE,
         customer_name VARCHAR(100) NOT NULL,
         company_name VARCHAR(150),
         email VARCHAR(100) NOT NULL,

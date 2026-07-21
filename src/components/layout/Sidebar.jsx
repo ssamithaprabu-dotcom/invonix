@@ -47,6 +47,7 @@ const Sidebar = ({ isOpen, setIsOpen }) => {
               <NavLink
                 key={item.name}
                 to={item.path}
+                end
                 onClick={() => {
                   if (window.innerWidth < 1024) closeSidebar();
                 }}
@@ -71,6 +72,7 @@ const Sidebar = ({ isOpen, setIsOpen }) => {
               <NavLink
                 key={item.name}
                 to={item.path}
+                end
                 onClick={() => {
                   if (window.innerWidth < 1024) closeSidebar();
                 }}

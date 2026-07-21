@@ -5,6 +5,12 @@ import tailwindcss from '@tailwindcss/vite'
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  optimizeDeps: {
+    include: ['@react-pdf/renderer', 'react', 'react-dom', 'react-dom/client'],
+  },
+  define: {
+    'global': 'window',
+  },
   server: {
     proxy: {
       '/api': {

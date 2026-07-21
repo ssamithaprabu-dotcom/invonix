@@ -2,7 +2,7 @@ import React, { useState, useContext } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { FiEye, FiEyeOff, FiLock, FiMail } from 'react-icons/fi';
-import { LuBriefcase } from 'react-icons/lu';
+import CompanyLogo from '../../assets/logo/logo.png';
 import { AuthContext } from '../../context/AuthContext';
 import { AppContext } from '../../context/AppContext';
 import toast from 'react-hot-toast';
@@ -46,17 +46,16 @@ const Login = () => {
           transition={{ duration: 0.8 }}
           className="relative z-10 flex flex-col items-center text-center max-w-md"
         >
-          <div className="w-24 h-24 bg-white/10 backdrop-blur-md rounded-2xl flex items-center justify-center mb-8 border border-white/20 shadow-xl">
-            {settings?.logo ? (
-              <img src={settings.logo} alt="InvonixTT Logo" className="w-16 h-16 object-contain" />
-            ) : (
-              <LuBriefcase size={48} className="text-white" />
-            )}
+          <div className="mb-6 flex justify-center items-center">
+            <img 
+              src={CompanyLogo} 
+              alt="InvonixTT Logo" 
+              className="w-[110px] h-[110px] object-contain drop-shadow-md" 
+            />
           </div>
-          <h1 className="text-4xl font-bold mb-4 tracking-tight">InvonixTT</h1>
-          <h2 className="text-2xl font-semibold mb-4 text-blue-100">Welcome Back!</h2>
-          <p className="text-blue-200 leading-relaxed text-lg">
-            Sign in to access your invoice management system. Manage customers, generate invoices, and analyze reports all in one place.
+          <h1 className="text-4xl font-bold tracking-tight text-white mb-2">InvonixTT</h1>
+          <p className="text-blue-100 text-lg font-medium tracking-wide mt-2">
+            Professional Invoice & Billing Management System
           </p>
         </motion.div>
       </div>
@@ -70,10 +69,11 @@ const Login = () => {
           className="w-full max-w-md bg-white dark:bg-gray-800 rounded-3xl shadow-xl p-8 border border-gray-100 dark:border-gray-700"
         >
           <div className="text-center mb-8 lg:hidden">
-            <div className="w-16 h-16 bg-[#0A3D91] rounded-2xl flex items-center justify-center mx-auto mb-4">
-              <LuBriefcase size={32} className="text-white" />
+            <div className="w-20 h-20 bg-[#0A3D91] rounded-2xl flex items-center justify-center mx-auto mb-4 p-2">
+              <img src={CompanyLogo} alt="InvonixTT Logo" className="w-16 h-16 object-contain" />
             </div>
             <h2 className="text-2xl font-bold text-gray-900 dark:text-white">InvonixTT</h2>
+            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1 font-medium">Professional Invoice & Billing Management System</p>
           </div>
 
           <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">Sign In</h2>

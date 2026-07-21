@@ -31,8 +31,22 @@ export const logout = (req, res) => {
   sendSuccess(res, 200, 'Logout successful');
 };
 
-export const getProfile = (req, res) => {
-  sendSuccess(res, 200, 'Profile retrieved', req.user);
+import { db } from '../config/db.js';
+
+export const getProfile = async (req, res) => {
+  try {
+    const [rows] = await db.query(
+      'SELECT id, name, email, role, department, designation, phone, mobile_number, profile_image, created_at, updated_at FROM users WHERE id = ?',
+      [req.user.id]
+    );
+    if (rows.length === 0) {
+      return sendError(res, 404, 'User not found');
+    }
+    sendSuccess(res, 200, 'Profile retrieved', rows[0]);
+  } catch (error) {
+    console.error('Error fetching profile:', error);
+    sendError(res, 500, 'Failed to retrieve profile');
+  }
 };
 
 export const forgotPassword = async (req, res) => {
